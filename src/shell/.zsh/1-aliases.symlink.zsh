@@ -8,9 +8,11 @@ alias reload_shell="source ~/.\${CURRENT_SHELL}rc"
 
 if [[ "$OSTYPE" == darwin* ]]; then
   export CLICOLOR=1
+  alias lsport="sudo lsof -nP -iTCP -sTCP:LISTEN"
 else
   alias ls='ls --color=auto'
   alias rm='rm -I --preserve-root'
+  alias lsport="sudo ss -ltnp"
 fi
 
 # Shorthands
