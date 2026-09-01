@@ -9,7 +9,9 @@ function echo_git() {
 }
 
 if ! git remote get-url upstream > /dev/null 2>&1; then
-  echo -e "\033[31m[FATAL]\033[37m No remote named 'upstream'.\033[0m"
+  ORIGIN_REPO=$(git remote get-url origin 2> /dev/null | sed -E 's#^(https?://[^/]+/|git@[^:]+:)##; s#\.git$##' || true)
+  echo -e "\033[31m[FATAL]\033[37m No remote named 'upstream'."
+  echo -e "\033[31m[HINT ]\033[33m You likely want to do: gh repo fork --remote && gh repo set-default ${ORIGIN_REPO:-[owner/repo]}\033[0m"
   exit 1
 fi
 
@@ -30,7 +32,7 @@ if [[ "$INITIAL_BRANCH" != "$MAIN_BRANCH" ]]; then
 fi
 
 echo_git pull upstream "$MAIN_BRANCH" --ff-only
-echo_git push --no-verify
+echo_git pushit --no-verify
 
 if [[ "$INITIAL_BRANCH" != "$MAIN_BRANCH" ]]; then
   echo_git checkout "$INITIAL_BRANCH"
