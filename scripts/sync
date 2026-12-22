@@ -110,17 +110,30 @@ class Repository:
         assert self.base_directory.is_absolute()
         self.source_directory = self.base_directory / "src"
 
+    @staticmethod
+    def get_target_name(item: str) -> Optional[str]:
+        """Figure out a good name, if it needs to be brought over."""
+        if item.startswith("symlink."):
+            return item[7:]
+        elif item.endswith(".symlink"):
+            return item[:-8]
+        elif ".symlink." in item:
+            return item.replace(".symlink", "")
+        return None
+
     def get_targets(self) -> Iterable[DotFile]:
         for root_str, dirs, files in os.walk(self.source_directory):
-            for item in files:
-                # Figure out a good name, if it needs to be brought over.
-                if item.startswith("symlink."):
-                    target_name = item[7:]
-                elif item.endswith(".symlink"):
-                    target_name = item[:-8]
-                elif ".symlink." in item:
-                    target_name = item.replace(".symlink", "")
-                else:
+            symlinked_dirs = [
+                item
+                for item in dirs
+                if os.path.islink(os.path.join(root_str, item))
+                and self.get_target_name(item) is not None
+            ]
+            dirs[:] = [item for item in dirs if item not in symlinked_dirs]
+
+            for item in files + symlinked_dirs:
+                target_name = self.get_target_name(item)
+                if target_name is None:
                     continue
 
                 root = Path(root_str)
@@ -238,7 +251,7 @@ def symlink(src: Path, target: Path, *, comes_from: str, dry_run: bool) -> None:
 
 
 def backup(path: Path, *, dry_run: bool) -> None:
-    assert path.is_file()
+    assert path.is_file() or (path.is_dir() and not path.is_symlink())
 
     show_io("magenta", "  backup  ", path)
 
@@ -248,6 +261,10 @@ def backup(path: Path, *, dry_run: bool) -> None:
     target = path.with_suffix(path.suffix + ".backup")
     assert not (target.exists() or target.is_symlink())
 
+    if path.is_dir():
+        os.rename(path, target)
+        return
+
     os.makedirs(target.parent, exist_ok=True)
     shutil.copy(path, target)
     os.remove(path)
@@ -255,6 +272,9 @@ def backup(path: Path, *, dry_run: bool) -> None:
 
 def remove(target: Path, *, dry_run: bool) -> None:
     assert target.exists() or target.is_symlink()
+    assert target.is_symlink() or not target.is_dir(), (
+        f"Refusing to remove a directory: {target} (use backup instead)"
+    )
 
     show_io("red", "  remove  ", target)
 
