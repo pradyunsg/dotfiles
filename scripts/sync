@@ -6,25 +6,21 @@
 - synchronise the dotfiles, using the repository file trees as "source of truth"
 """
 # /// script
-# requires-python = ">=3.8"
+# requires-python = ">=3.11"
 # dependencies = [
 #   "rich",
 #   "tomli",
 # ]
 # ///
 
-import sys
-
-if sys.version_info[:2] < (3, 7):
-    raise EnvironmentError("Need Python 3.7+")
-
 import enum
 import itertools
 import os
 import shutil
+import sys
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, Iterable, Optional, Tuple
 
 import rich
 import tomli as toml
@@ -39,7 +35,7 @@ personal = "{os.getcwd()}"
 # --------------------------------------------------------------------------------------
 # For dealing with files that already exist
 # --------------------------------------------------------------------------------------
-_ACTION: Optional[str] = None
+_ACTION: str | None = None
 
 
 @enum.unique
@@ -111,7 +107,7 @@ class Repository:
         self.source_directory = self.base_directory / "src"
 
     @staticmethod
-    def get_target_name(item: str) -> Optional[str]:
+    def get_target_name(item: str) -> str | None:
         """Figure out a good name, if it needs to be brought over."""
         if item.startswith("symlink."):
             return item[7:]
@@ -161,8 +157,8 @@ class Repository:
 class Configuration:
     filepath: Path
 
-    repositories: Dict[str, Repository] = field(init=False, default_factory=dict)
-    conflicts: Dict[Path, str] = field(init=False, default_factory=dict)
+    repositories: dict[str, Repository] = field(init=False, default_factory=dict)
+    conflicts: dict[Path, str] = field(init=False, default_factory=dict)
 
     def __post_init__(self):
         with open(self.filepath, "rb") as f:
@@ -198,7 +194,7 @@ def show_io(
     action: str,
     target: Path,
     *,
-    src: Optional[Path] = None,
+    src: Path | None = None,
     comes_from: str = "unset",
 ):
     def is_relative(this, *, to):
@@ -287,7 +283,7 @@ def remove(target: Path, *, dry_run: bool) -> None:
 # --------------------------------------------------------------------------------------
 # Synchronising files
 # --------------------------------------------------------------------------------------
-def _compute_final_file_set(config: Configuration) -> Iterable[Tuple[str, DotFile]]:
+def _compute_final_file_set(config: Configuration) -> Iterable[tuple[str, DotFile]]:
     """Returns {dest: str} paths for what needs to be copied over."""
     repositories = {
         name: {dotfile.destination: dotfile for dotfile in repository.get_targets()}
@@ -304,8 +300,8 @@ def _compute_final_file_set(config: Configuration) -> Iterable[Tuple[str, DotFil
         )
     )
 
-    resolved_dotfiles: Dict[Path, DotFile] = dict()
-    source_repository: Dict[Path, str] = dict()
+    resolved_dotfiles: dict[Path, DotFile] = {}
+    source_repository: dict[Path, str] = {}
     all_conflicting_targets = set()
     for target in all_dotfiles:
         for name, repo_dotfiles in repositories.items():
@@ -324,7 +320,7 @@ def _compute_final_file_set(config: Configuration) -> Iterable[Tuple[str, DotFil
     # Ensure that we have a resolution for every conflict
     config_conflict_targets = set(config.conflicts.keys())
     if config_conflict_targets != all_conflicting_targets:
-        raise Exception(
+        raise RuntimeError(
             "Conflict resolution mismatch! (provided resolutions != actual conflicts)\n"
             f"{config_conflict_targets} != {all_conflicting_targets}"
         )
