@@ -9,7 +9,6 @@
 # requires-python = ">=3.11"
 # dependencies = [
 #   "rich",
-#   "tomli",
 # ]
 # ///
 
@@ -23,7 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import rich
-import tomli as toml
+import tomllib
 from rich.markup import escape
 from rich.table import Table
 
@@ -32,9 +31,7 @@ EXAMPLE_TOML = f"""
 personal = "{os.getcwd()}"
 """
 
-# --------------------------------------------------------------------------------------
 # For dealing with files that already exist
-# --------------------------------------------------------------------------------------
 _ACTION: str | None = None
 
 
@@ -80,9 +77,7 @@ class Action(enum.Enum):
         return Action(action.lower())
 
 
-# --------------------------------------------------------------------------------------
 # Abstraction for interacting with repositories
-# --------------------------------------------------------------------------------------
 @dataclass
 class DotFile:
     comes_from: "Repository"
@@ -105,17 +100,6 @@ class Repository:
     def __post_init__(self) -> None:
         assert self.base_directory.is_absolute()
         self.source_directory = self.base_directory / "src"
-
-    @staticmethod
-    def get_target_name(item: str) -> str | None:
-        """Figure out a good name, if it needs to be brought over."""
-        if item.startswith("symlink."):
-            return item[7:]
-        elif item.endswith(".symlink"):
-            return item[:-8]
-        elif ".symlink." in item:
-            return item.replace(".symlink", "")
-        return None
 
     def get_targets(self) -> Iterable[DotFile]:
         for root_str, dirs, files in os.walk(self.source_directory):
@@ -143,6 +127,17 @@ class Repository:
                     destination=destination,
                 )
 
+    @staticmethod
+    def get_target_name(item: str) -> str | None:
+        """Figure out a good name, if it needs to be brought over."""
+        if item.startswith("symlink."):
+            return item[7:]
+        elif item.endswith(".symlink"):
+            return item[:-8]
+        elif ".symlink." in item:
+            return item.replace(".symlink", "")
+        return None
+
     def compute_target(self, root: Path, target_name: str) -> Path:
         root_relative = root.relative_to(self.source_directory)
 
@@ -150,9 +145,7 @@ class Repository:
         return Path(*root_relative.parts[1:], target_name)
 
 
-# --------------------------------------------------------------------------------------
 # Abstraction for loading configuration
-# --------------------------------------------------------------------------------------
 @dataclass
 class Configuration:
     filepath: Path
@@ -162,7 +155,7 @@ class Configuration:
 
     def __post_init__(self):
         with open(self.filepath, "rb") as f:
-            data = toml.load(f)
+            data = tomllib.load(f)
 
         # TODO: validation?
 
@@ -186,9 +179,7 @@ class Configuration:
             self.conflicts[Path(filepath)] = use
 
 
-# --------------------------------------------------------------------------------------
 # Filesystem I/O
-# --------------------------------------------------------------------------------------
 def show_io(
     color: str,
     action: str,
@@ -280,9 +271,7 @@ def remove(target: Path, *, dry_run: bool) -> None:
     os.remove(target)
 
 
-# --------------------------------------------------------------------------------------
 # Synchronising files
-# --------------------------------------------------------------------------------------
 def _compute_final_file_set(config: Configuration) -> Iterable[tuple[str, DotFile]]:
     """Returns {dest: str} paths for what needs to be copied over."""
     repositories = {
@@ -356,9 +345,8 @@ def sync_files(config: Configuration, *, target_dir: Path, dry_run: bool) -> Non
     ):
         source = dotfile.source
         target = target_dir / dotfile.destination
-        action = determine_action(source=source, target=target)
 
-        if action == Action.UPDATE:
+        if (action := determine_action(source=source, target=target)) == Action.UPDATE:
             remove(target, dry_run=dry_run)
         elif action == Action.BACKUP:
             backup(target, dry_run=dry_run)
