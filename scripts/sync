@@ -20,13 +20,14 @@ import sys
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Final
 
 import rich
 import tomllib
 from rich.markup import escape
 from rich.table import Table
 
-EXAMPLE_TOML = f"""
+_EXAMPLE_TOML: Final[str] = f"""
 [repositories]
 personal = "{os.getcwd()}"
 """
@@ -78,7 +79,7 @@ class Action(enum.Enum):
 
 
 # Abstraction for interacting with repositories
-@dataclass
+@dataclass(frozen=True, slots=True, kw_only=True)
 class DotFile:
     comes_from: "Repository"
     source: Path
@@ -89,17 +90,14 @@ class DotFile:
         assert not self.destination.is_absolute()
 
 
-@dataclass
+@dataclass(slots=True, kw_only=True, frozen=True)
 class Repository:
-    """Represents a repository, that contains files that have to be copied."""
-
+    # Represents a repository, that contains files that have to be copied.
     name: str
     base_directory: Path
-    source_directory: Path = field(init=False)
 
     def __post_init__(self) -> None:
         assert self.base_directory.is_absolute()
-        self.source_directory = self.base_directory / "src"
 
     def get_targets(self) -> Iterable[DotFile]:
         for root_str, dirs, files in os.walk(self.source_directory):
@@ -127,9 +125,13 @@ class Repository:
                     destination=destination,
                 )
 
+    @property
+    def source_directory(self) -> Path:
+        return self.base_directory / "src"
+
     @staticmethod
     def get_target_name(item: str) -> str | None:
-        """Figure out a good name, if it needs to be brought over."""
+        # Figure out a good name, if it needs to be brought over.
         if item.startswith("symlink."):
             return item[7:]
         elif item.endswith(".symlink"):
@@ -146,7 +148,7 @@ class Repository:
 
 
 # Abstraction for loading configuration
-@dataclass
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Configuration:
     filepath: Path
 
@@ -154,8 +156,8 @@ class Configuration:
     conflicts: dict[Path, str] = field(init=False, default_factory=dict)
 
     def __post_init__(self):
-        with open(self.filepath, "rb") as f:
-            data = tomllib.load(f)
+        with open(self.filepath, "rb") as fp:
+            data = tomllib.load(fp)
 
         # TODO: validation?
 
@@ -163,7 +165,9 @@ class Configuration:
             repo_location = Path(location)
             assert repo_location.exists()
             assert repo_location.is_absolute()
-            self.repositories[name] = Repository(name, repo_location)
+            self.repositories[name] = Repository(
+                name=name, base_directory=repo_location
+            )
 
         for conflict in data.get("conflicts", []):
             filepath = conflict["file"]
@@ -245,7 +249,7 @@ def backup(path: Path, *, dry_run: bool) -> None:
     if dry_run:
         return
 
-    target = path.with_suffix(path.suffix + ".backup")
+    target = path.with_suffix(f"{path.suffix}.backup")
     assert not (target.exists() or target.is_symlink())
 
     if path.is_dir():
@@ -273,7 +277,7 @@ def remove(target: Path, *, dry_run: bool) -> None:
 
 # Synchronising files
 def _compute_final_file_set(config: Configuration) -> Iterable[tuple[str, DotFile]]:
-    """Returns {dest: str} paths for what needs to be copied over."""
+    # Returns {dest: str} paths for what needs to be copied over.
     repositories = {
         name: {dotfile.destination: dotfile for dotfile in repository.get_targets()}
         for name, repository in config.repositories.items()
@@ -381,10 +385,10 @@ if __name__ == "__main__":
         )
         rich.print()
         rich.print("You might want to create that file contents like:")
-        rich.print(escape(EXAMPLE_TOML))
+        rich.print(escape(_EXAMPLE_TOML))
         sys.exit(1)
 
-    _config = Configuration(config_file)
+    _config = Configuration(filepath=config_file)
 
     parser = argparse.ArgumentParser()
     parser.add_argument(
